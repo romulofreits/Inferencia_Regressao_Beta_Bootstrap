@@ -29,7 +29,7 @@ O estudo fundamenta-se em Cribari-Neto e Queiroz (2014).
 Consideram-se observações independentes com distribuição beta parametrizada em função da média e da precisão:
 
 $$
-Y_t \sim \operatorname{Beta}(\mu_t\phi_t,(1-\mu_t)\phi_t),
+Y_t \sim \mathrm{Beta}(\mu_t\phi_t,(1-\mu_t)\phi_t),
 \qquad 0<\mu_t<1,\quad \phi_t>0.
 $$
 
@@ -38,13 +38,13 @@ Nessa parametrização,
 $$
 \mathbb{E}(Y_t)=\mu_t,
 \qquad
-\operatorname{Var}(Y_t)=\frac{\mu_t(1-\mu_t)}{1+\phi_t}.
+\mathrm{Var}(Y_t)=\frac{\mu_t(1-\mu_t)}{1+\phi_t}.
 $$
 
 A média e a precisão são modeladas por preditores de regressão distintos:
 
 $$
-\operatorname{logit}(\mu_t)=\mathbf{x}_t^\top\boldsymbol{\beta},
+\mathrm{logit}(\mu_t)=\mathbf{x}_t^\top\boldsymbol{\beta},
 \qquad
 \log(\phi_t)=\mathbf{z}_t^\top\boldsymbol{\gamma}.
 $$
@@ -87,7 +87,7 @@ O conjunto de dados, originalmente analisado por Zerbinatti (2008), contém 42 o
 O interesse consiste em modelar o **fator de simultaneidade**, uma proporção que relaciona a vazão adotada em um trecho da tubulação à vazão máxima possível. O modelo relaciona a média e a precisão desse fator à potência computada, transformada em escala logarítmica.
 
 $$
-\operatorname{logit}(\mu_t)=\beta_1+\beta_2\log(x_t),
+\mathrm{logit}(\mu_t)=\beta_1+\beta_2\log(x_t),
 \qquad
 \log(\phi_t)=\gamma_1+\gamma_2\log(x_t).
 $$
