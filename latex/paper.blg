@@ -1,0 +1,67 @@
+This is BibTeX, Version 0.99d (TeX Live 2023/Debian)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: paper.aux
+The style file: biblatex.bst
+Reallocated glb_str_ptr (elt_size=4) to 20 items from 10.
+Reallocated global_strs (elt_size=200001) to 20 items from 10.
+Reallocated glb_str_end (elt_size=4) to 20 items from 10.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated wiz_functions (elt_size=4) to 6000 items from 3000.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+Database file #1: paper-blx.bib
+Database file #2: referencias-2.bib
+Warning--I didn't find a database entry for "Cribari+Zarkos_2007"
+Biblatex version: 3.19
+Reallocated wiz_functions (elt_size=4) to 9000 items from 6000.
+Reallocated singl_function (elt_size=4) to 100 items from 50.
+You've used 4 entries,
+            6399 wiz_defined-function locations,
+            1232 strings with 9614 characters,
+and the built_in function-call counts, 31684 in all, are:
+= -- 2620
+> -- 446
+< -- 108
++ -- 713
+- -- 180
+* -- 2575
+:= -- 3688
+add.period$ -- 0
+call.type$ -- 4
+change.case$ -- 50
+chr.to.int$ -- 42
+cite$ -- 6
+duplicate$ -- 2474
+empty$ -- 2900
+format.name$ -- 223
+if$ -- 6594
+int.to.chr$ -- 0
+int.to.str$ -- 8
+missing$ -- 0
+newline$ -- 128
+num.names$ -- 145
+pop$ -- 1118
+preamble$ -- 1
+purify$ -- 68
+quote$ -- 0
+skip$ -- 683
+stack$ -- 0
+substring$ -- 5651
+swap$ -- 519
+text.length$ -- 115
+text.prefix$ -- 3
+top$ -- 1
+type$ -- 124
+warning$ -- 0
+while$ -- 372
+width$ -- 0
+write$ -- 125
+(There was 1 warning)

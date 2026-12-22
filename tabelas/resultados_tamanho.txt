@@ -1,0 +1,29 @@
+===========================================================
+  PARTE 2 — TAMANHO EMPIRICO (n=42)
+  Modelo de Regressao Beta com Dispersao Variavel
+  Autores: Romulo B. Freitas & Daniel C.B. Lopez — UFPE
+===========================================================
+
+R = 1000  |  B = 1000  |  Replicas validas H0:beta2=1000  H0:gamma2=1000
+
+--- H0: beta2 = 0 ---
+Teste    alpha=10%  alpha=5%  alpha=1%
+--------------------------------------
+LR            13.4       7.8       2.0
+Wald          16.6      10.8       4.2
+Score         10.2       4.9       0.8
+LR*           10.5       5.2       1.1
+W*            10.8       5.6       1.0
+SR*           10.6       5.5       1.1
+
+--- H0: gamma2 = 0 ---
+Teste    alpha=10%  alpha=5%  alpha=1%
+--------------------------------------
+LR            12.4       6.5       1.0
+Wald          21.0      13.3       5.7
+Score          5.3       2.1       0.4
+LR*            8.1       3.4       0.3
+W*             8.0       3.6       0.4
+SR*            7.8       3.6       0.6
+
+Nivel nominal de referencia: 10.0 / 5.0 / 1.0

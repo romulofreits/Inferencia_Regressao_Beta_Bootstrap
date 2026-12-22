@@ -1,0 +1,368 @@
+﻿
+
+#include <oxstd.oxh>
+#include <oxprob.oxh>
+#import  <maximize>
+
+// Configuração global das funções de ligação
+static decl s_link1 = "logit"; 
+static decl s_link2 = "log";   
+
+// Protótipos das funções matemáticas e de estimação
+link1(const m1); link2(const m2);
+link1inv(const m1); link2inv(const m2);
+link1deriv1(const m1); link2deriv1(const m2);
+link1invderiv1(const m1); link2invderiv1(const m2);
+fFisher(const amFisher, const vP, const Y, const X, const Z);
+fLogLik(const vP, const adFunc, const avScore, const amHess, const mY, const mX, const mZ);
+fStartingValues(const vcoef, const Y, const X, const Z);
+DropColumn(const mData, const iCol);
+EstimateUnrestrictedModel(const amP, const adLogLik, const mY, const mX, const mZ, const vStart);
+EstimateRestrictedModel(const amP_Full, const adLogLik, const mY, const mX, const mZ, const iTargetParam, const vStart);
+LRStatistic(const dLogLik_U, const dLogLik_R);
+WaldStatistic(const vP_U, const mX, const mZ, const iTargetParam);
+ScoreStatistic(const vP_R_Full, const mY, const mX, const mZ, const iTargetParam);
+GenerateBootstrapSample(const amY_boot, const vP_R_Full, const mX, const mZ);
+BootstrapPValue(const dObservedStat, const vBootStats, const iB);
+RunParametricBootstrap(const amLR_boot, const amW_boot, const amSR_boot, const vP_R_Full, const mX, const mZ, const iTargetParam, const B);
+
+// Protótipos específicos da Simulação de Monte Carlo
+SimulateOneSample(const amY, const vGenParams_A, const vGenParams_B);
+RunSingleMC(const amRejections, const vGenParams_A, const vGenParams_B, const mX, const mZ, const iTargetParam, const vAlpha, const B, const vCritChisq);
+SimulaMC(const amTaxas, const n, const vParamsH0, const vAlpha, const R, const B, const seed, const iTargetParam);
+FormataTabela(const amResultados, const vNs, const vAlpha, const sTitulo);
+
+// =========================================================================
+// BLOCO 1 E 2: FUNÇÕES AUXILIARES E ESTIMAÇÃO (THREAD-SAFE)
+// =========================================================================
+
+DropColumn(const mData, const iCol) {
+    decl c = columns(mData);
+    if (iCol == 0) return mData[][1 : c-1];
+    if (iCol == c - 1) return mData[][0 : c-2];
+    return mData[][0 : iCol-1] ~ mData[][iCol+1 : c-1];
+}
+
+EstimateUnrestrictedModel(const amP, const adLogLik, const mY, const mX, const mZ, const vStart) {
+    decl vp = vStart, dfunc;
+    decl fn_loglik = [=](const vP, const adFunc, const avScore, const amHess) {
+        return fLogLik(vP, adFunc, avScore, amHess, mY, mX, mZ);
+    };
+    MaxControl(500, 0); // Sem impressão na tela
+    decl ir = MaxBFGS(fn_loglik, &vp, &dfunc, 0, FALSE);
+    if (ir != MAX_WEAK_CONV && ir != MAX_CONV) return 0;
+    amP[0] = vp; adLogLik[0] = dfunc;
+    return 1;
+}
+
+EstimateRestrictedModel(const amP_Full, const adLogLik, const mY, const mX, const mZ, const iTargetParam, const vStart) {
+    decl p = columns(mX), q = columns(mZ), k = p + q;
+    decl mX_rest = mX, mZ_rest = mZ;
+    if (iTargetParam < p) mX_rest = DropColumn(mX, iTargetParam);
+    else mZ_rest = DropColumn(mZ, iTargetParam - p);
+
+    decl vp_r = vStart[0 : k-2], dfunc;
+    decl fn_loglik_rest = [=](const vP, const adFunc, const avScore, const amHess) {
+        return fLogLik(vP, adFunc, avScore, amHess, mY, mX_rest, mZ_rest);
+    };
+    MaxControl(500, 0);
+    decl ir = MaxBFGS(fn_loglik_rest, &vp_r, &dfunc, 0, FALSE);
+    if (ir != MAX_WEAK_CONV && ir != MAX_CONV) return 0;
+
+    decl vp_full = zeros(k, 1), idx = 0;
+    for (decl j = 0; j < k; ++j) {
+        if (j == iTargetParam) vp_full[j] = 0.0;
+        else { vp_full[j] = vp_r[idx]; ++idx; }
+    }
+    amP_Full[0] = vp_full; adLogLik[0] = dfunc;
+    return 1;
+}
+
+// =========================================================================
+// BLOCO 3 E 4: ESTATÍSTICAS E BOOTSTRAP PARAMÉTRICO
+// =========================================================================
+
+LRStatistic(const dLogLik_U, const dLogLik_R) { return max(0.0, 2.0 * (dLogLik_U - dLogLik_R)); }
+
+WaldStatistic(const vP_U, const mX, const mZ, const iTargetParam) {
+    decl mFish; fFisher(&mFish, vP_U, 0, mX, mZ);
+    decl mInvFisher = invert(mFish);
+    if (mInvFisher == 0) return .NaN;
+    decl var_param = mInvFisher[iTargetParam][iTargetParam];
+    return (var_param <= 0.0) ? .NaN : (vP_U[iTargetParam] ^ 2.0) / var_param;
+}
+
+ScoreStatistic(const vP_R_Full, const mY, const mX, const mZ, const iTargetParam) {
+    decl dFuncDummy, vScore, mFish;
+    fLogLik(vP_R_Full, &dFuncDummy, &vScore, 0, mY, mX, mZ);
+    fFisher(&mFish, vP_R_Full, 0, mX, mZ);
+    decl mInvFisher_R = invert(mFish);
+    if (mInvFisher_R == 0) return .NaN;
+    decl var_score = mInvFisher_R[iTargetParam][iTargetParam];
+    return (var_score <= 0.0) ? .NaN : (vScore[iTargetParam] ^ 2.0) * var_score;
+}
+
+GenerateBootstrapSample(const amY_boot, const vP_R_Full, const mX, const mZ) {
+    decl p = columns(mX), q = columns(mZ), n = rows(mX);
+    decl mu = link1inv(mX * vP_R_Full[0 : p-1]), phi = link2inv(mZ * vP_R_Full[p : p+q-1]);
+    decl vA = mu .* phi, vB = (1.0 - mu) .* phi;
+    decl y_boot = ranbeta(n, 1, vA, vB);
+    amY_boot[0] = setbounds(y_boot, 1e-8, 1.0 - 1e-8);
+}
+
+BootstrapPValue(const dObservedStat, const vBootStats, const iB) {
+    decl vValid = deleter(vBootStats, isdotnan(vBootStats));
+    decl iB_valid = rows(vValid);
+    if (iB_valid == 0) return .NaN;
+    decl count = sumc(vValid .>= dObservedStat);
+    return ((1.0 + count) / (iB_valid + 1.0))[0][0];
+}
+
+RunParametricBootstrap(const amLR_boot, const amW_boot, const amSR_boot, const vP_R_Full, const mX, const mZ, const iTargetParam, const B) {
+    decl vLR = zeros(B, 1), vW = zeros(B, 1), vSR = zeros(B, 1);
+    decl b, mY_boot, vP_U_boot, dLL_U_boot, vP_R_boot, dLL_R_boot, vStart_boot;
+    
+    for (b = 0; b < B; ++b) {
+        GenerateBootstrapSample(&mY_boot, vP_R_Full, mX, mZ);
+        fStartingValues(&vStart_boot, mY_boot, mX, mZ);
+        decl ok_U = EstimateUnrestrictedModel(&vP_U_boot, &dLL_U_boot, mY_boot, mX, mZ, vStart_boot);
+        decl ok_R = EstimateRestrictedModel(&vP_R_boot, &dLL_R_boot, mY_boot, mX, mZ, iTargetParam, vStart_boot);
+        
+        if (ok_U && ok_R) {
+            vLR[b] = LRStatistic(dLL_U_boot, dLL_R_boot);
+            vW[b]  = WaldStatistic(vP_U_boot, mX, mZ, iTargetParam);
+            vSR[b] = ScoreStatistic(vP_R_boot, mY_boot, mX, mZ, iTargetParam);
+        } else { vLR[b] = .NaN; vW[b] = .NaN; vSR[b] = .NaN; }
+    }
+    amLR_boot[0] = vLR; amW_boot[0] = vW; amSR_boot[0] = vSR;
+}
+
+// =========================================================================
+// BLOCO 5: MOTOR DE UMA RÉPLICA DE MONTE CARLO
+// =========================================================================
+
+SimulateOneSample(const amY, const vGenParams_A, const vGenParams_B) {
+    decl n = rows(vGenParams_A);
+    decl y = ranbeta(n, 1, vGenParams_A, vGenParams_B);
+    amY[0] = setbounds(y, 1e-8, 1.0 - 1e-8);
+}
+
+RunSingleMC(const amRejections, const vGenParams_A, const vGenParams_B, const mX, const mZ, const iTargetParam, const vAlpha, const B, const vCritChisq) {
+    decl mY, vStart, vP_U, dLL_U, vP_R, dLL_R;
+    SimulateOneSample(&mY, vGenParams_A, vGenParams_B);
+    fStartingValues(&vStart, mY, mX, mZ);
+    
+    decl ok_U = EstimateUnrestrictedModel(&vP_U, &dLL_U, mY, mX, mZ, vStart);
+    decl ok_R = EstimateRestrictedModel(&vP_R, &dLL_R, mY, mX, mZ, iTargetParam, vStart);
+    
+    if (!ok_U || !ok_R) { amRejections[0] = <>; return 0; } // Falha de convergência
+
+    decl dLR = LRStatistic(dLL_U, dLL_R);
+    decl dW  = WaldStatistic(vP_U, mX, mZ, iTargetParam);
+    decl dSR = ScoreStatistic(vP_R, mY, mX, mZ, iTargetParam);
+    if (isdotnan(dLR) || isdotnan(dW) || isdotnan(dSR)) { amRejections[0] = <>; return 0; }
+
+    decl vLR_boot, vW_boot, vSR_boot;
+    RunParametricBootstrap(&vLR_boot, &vW_boot, &vSR_boot, vP_R, mX, mZ, iTargetParam, B);
+
+    decl pLR = BootstrapPValue(dLR, vLR_boot, B);
+    decl pW  = BootstrapPValue(dW,  vW_boot,  B);
+    decl pSR = BootstrapPValue(dSR, vSR_boot, B);
+
+    decl nAlpha = columns(vAlpha);
+    decl mRej = zeros(6, nAlpha); // Linhas: LR, SR, W, LR*, SR*, W* (ordem do artigo)
+    
+    for (decl j = 0; j < nAlpha; ++j) {
+        decl alv = vAlpha[j];
+        decl crit = vCritChisq[j];
+        mRej[0][j] = (dLR > crit) ? 1.0 : 0.0; // LR
+        mRej[1][j] = (dSR > crit) ? 1.0 : 0.0; // SR
+        mRej[2][j] = (dW  > crit) ? 1.0 : 0.0; // W
+        mRej[3][j] = (pLR < alv)  ? 1.0 : 0.0; // LR*
+        mRej[4][j] = (pSR < alv)  ? 1.0 : 0.0; // SR*
+        mRej[5][j] = (pW  < alv)  ? 1.0 : 0.0; // W*
+    }
+    amRejections[0] = mRej;
+    return 1;
+}
+
+// =========================================================================
+// BLOCO 6: GERENCIADOR DE MONTE CARLO COM PARALELISMO NATIVO (parfor)
+// =========================================================================
+
+SimulaMC(const amTaxas, const n, const vParamsH0, const vAlpha, const R, const B, const seed, const iTargetParam) {
+    ranseed(seed);
+    
+    // 1. Design fixo (uniforme, replicado para atingir tamanho n)
+    decl x_base = ranu(10, 1);
+    decl reps = ceil(n / 10);
+    decl x_var = shape(x_base', 1, reps * 10)'[0 : n - 1];
+    decl mX = ones(n, 1) ~ x_var, mZ = ones(n, 1) ~ x_var;
+    
+    // 2. Parâmetros verdadeiros sob H0: beta1 = 0
+    decl beta0 = vParamsH0[0], beta1 = vParamsH0[1], gamma0 = vParamsH0[2], gamma1 = vParamsH0[3];
+    decl mu_v = link1inv(beta0 + beta1 .* x_var), phi_v = link2inv(gamma0 + gamma1 .* x_var);
+    decl vGen_A = mu_v .* phi_v, vGen_B = (1.0 - mu_v) .* phi_v;
+    
+    // 3. Valores críticos assintóticos chi^2(1)
+    decl vCritChisq = zeros(1, columns(vAlpha));
+    for (decl j = 0; j < columns(vAlpha); ++j) vCritChisq[j] = quanchi(1.0 - vAlpha[j], 1);
+
+    println("  n = ", "%3d", n, " | R = ", "%5d", R, " | B = ", "%4d", B);
+
+    // 4. Execução em paralelo via parfor
+    decl amRejThread = new array[R];
+    decl vValidos = zeros(R, 1);
+    decl r;
+
+    parfor (r = 0; r < R; ++r) {
+        // ESSENCIAL: Garante sementes aleatórias independentes e seguras por núcleo
+        ranseedforthread(seed + r * 100); 
+        decl mRej;
+        vValidos[r] = RunSingleMC(&mRej, vGen_A, vGen_B, mX, mZ, iTargetParam, vAlpha, B, vCritChisq);
+        if (vValidos[r]) amRejThread[r] = mRej;
+    }
+
+    // 5. Agregação dos resultados
+    decl nValidos = sumc(vValidos);
+    decl mSomaRej = zeros(6, columns(vAlpha));
+    for (r = 0; r < R; ++r) {
+        if (vValidos[r]) mSomaRej += amRejThread[r];
+    }
+    
+    println("  Concluido: ", "%d", nValidos, " replicas validas de ", "%d", R, "\n");
+    amTaxas[0] = (nValidos > 0) ? (100.0 .* mSomaRej ./ nValidos) : zeros(6, columns(vAlpha));
+}
+
+// =========================================================================
+// BLOCO 7: IMPRESSÃO E FORMATAÇÃO DA TABELA (ESTILO ARTIGO)
+// =========================================================================
+
+FormataTabela(const amResultados, const vNs, const vAlpha, const sTitulo) {
+    decl nNs = columns(vNs), nAlphas = columns(vAlpha);
+    decl vTestes = {"LR", "SR", "W", "LR*", "SR*", "W*"};
+    decl sep = strrepeat("-", 6 * nNs + 14);
+
+    println("\n", sTitulo); println(sep);
+    
+    print("      ");
+    for (decl a = 0; a < nAlphas; ++a) print("  alpha=", "%-2g", vAlpha[a]*100, "%      ");
+    println("");
+
+    print("Teste ");
+    for (decl a = 0; a < nAlphas; ++a) {
+        for (decl i = 0; i < nNs; ++i) print("%6d", vNs[i]);
+    }
+    println("\n", sep);
+
+    for (decl t = 0; t < 6; ++t) {
+        print("%-6s", vTestes[t]);
+        for (decl a = 0; a < nAlphas; ++a) {
+            for (decl i = 0; i < nNs; ++i) {
+                decl mTaxa = amResultados[i];
+                print("%6.1f", mTaxa[t][a]);
+            }
+        }
+        println("");
+        if (t == 2) println(""); // Linha em branco entre assintóticos e bootstrap
+    }
+    println(sep);
+}
+
+// =========================================================================
+// BLOCO 8: EXECUÇÃO PRINCIPAL
+// =========================================================================
+
+main() {
+    decl exectime = timer();
+    
+    // Parâmetros da Simulação (Ajuste R_mc e B_boot conforme tempo disponível)
+    decl R_mc   = 1000; // Réplicas Monte Carlo
+    decl B_boot = 500;  // Réplicas Bootstrap por réplica MC
+    
+    // H0: beta2 = 0 (Parâmetros verdadeiros sob H0 da Tabela 1 do artigo)
+    decl vParamsH0 = <1.5, 0.0, 1.0, 2.8>; // beta0, beta1, gamma0, gamma1
+    decl iTargetParam = 1; // Índice de beta2 no vetor theta
+    
+    decl vNs = <20, 30, 40>;
+    decl vAlpha = <0.10, 0.05, 0.01>;
+    
+    println("====================================================");
+    println("Bootstrap em Regressao Beta — Monte Carlo (Ox 9)");
+    println("====================================================\n");
+
+    decl amResultados = new array[columns(vNs)];
+    for (decl i = 0; i < columns(vNs); ++i) {
+        decl n = vNs[i];
+        decl mTaxa;
+        SimulaMC(&mTaxa, n, vParamsH0, vAlpha, R_mc, B_boot, 42 + n, iTargetParam);
+        amResultados[i] = mTaxa;
+    }
+
+    FormataTabela(amResultados, vNs, vAlpha, "Tabela — Taxas de rejeicao nula (%) | H0: beta2 = 0 (r = 1)");
+    
+    println("\nNivel nominal de referencia: 10.0 / 5.0 / 1.0");
+    println("Valores proximos ao nominal indicam bom controle do erro tipo I.");
+    println("\nTempo total de execucao: ", timespan(exectime), "\n");
+}
+
+// =========================================================================
+// BLOCO DAS FUNÇÕES MATEMÁTICAS ORIGINAIS
+// =========================================================================
+
+link1(const m1) { return log(m1 ./ (1.0 - m1)); }
+link2(const m2) { return log(m2); }
+link1inv(const m1) { return exp(m1) ./ (exp(m1) + 1.0); }
+link2inv(const m2) { return exp(m2); }
+link1deriv1(const m1) { return 1.0 ./ (m1 - m1 .^2); }
+link2deriv1(const m2) { return 1.0 ./ m2; }
+link1invderiv1(const m1) { return exp(m1) ./ ((exp(m1) + 1.0) .^ 2.0); }
+link2invderiv1(const m2) { return exp(m2); }
+
+fFisher(const amFisher, const vP, const Y, const X, const Z) {
+    decl p = columns(X), q = columns(Z), k = p + q;
+    decl eta1 = X * vP[0:p-1], eta2 = Z * vP[p:k-1];
+    decl mu = link1inv(eta1), phi = link2inv(eta2);
+    decl muphi = mu .* phi, muphione = (1.0 - mu) .* phi;
+    decl polyphi1 = polygamma(phi, 1), polymuphi1 = polygamma(muphi, 1), polymuphione1 = polygamma(muphione, 1);
+    decl l1id1 = link1invderiv1(eta1), l2id1 = link2invderiv1(eta2);
+    decl aa = polymuphione1 + polymuphi1;
+    decl bb = polymuphione1 .* ((1 - mu) .^ 2.0) + polymuphi1 .* (mu .^ 2.0) - polyphi1;
+    decl w_bb = (phi .^ 2.0) .* aa .* (l1id1 .^ 2.0), w_dd = bb .* (l2id1 .^ 2.0);
+    decl w_bd = phi .* (mu .* aa - polymuphione1) .* l1id1 .* l2id1;
+    amFisher[0] = (X'*(w_bb.*X) ~ X'*(w_bd.*Z)) | (X'*(w_bd.*Z))' ~ Z'*(w_dd.*Z);
+}
+
+fLogLik(const vP, const adFunc, const avScore, const amHess, const mY, const mX, const mZ) {
+    decl p = columns(mX), q = columns(mZ), k = p + q;
+    decl eta1 = mX * vP[0:p-1], eta2 = mZ * vP[p:k-1];
+    decl mu = link1inv(eta1), phi = link2inv(eta2);
+    decl muphi = mu .* phi, muphione = (1.0 - mu) .* phi;
+    adFunc[0] = sumc(log(densbeta(mY, muphi, muphione)));
+    if(avScore) {
+        decl ystar = log(mY ./ (1.0 - mY)), polymuphine0 = polygamma(muphione, 0);
+        decl mustar = polygamma(muphi, 0) - polymuphine0, diffstar = ystar - mustar;
+        decl nu = mu .* diffstar + polygamma(phi, 0) - polymuphine0 + log(1.0 - mY);
+        decl l1id1 = link1invderiv1(eta1), l2id1 = link2invderiv1(eta2);
+        (avScore[0]) = (mX' * (phi .* l1id1 .* diffstar)) | (mZ' * (l2id1 .* nu));
+    }
+    if(amHess) {
+        decl polyphi1 = polygamma(phi, 1), polymuphi1 = polygamma(muphi, 1), polymuphione1 = polygamma(muphione, 1);
+        decl l1id1 = link1invderiv1(eta1), l2id1 = link2invderiv1(eta2);
+        decl aa = polymuphione1 + polymuphi1;
+        decl bb = polymuphione1 .* ((1 - mu) .^ 2.0) + polymuphi1 .* (mu .^ 2.0) - polyphi1;
+        decl w_bb = (phi .^ 2.0) .* aa .* (l1id1 .^ 2.0), w_dd = bb .* (l2id1 .^ 2.0);
+        decl w_bd = phi .* (mu .* aa - polymuphione1) .* l1id1 .* l2id1;
+        (amHess[0]) = -((mX'*(w_bb.*mX) ~ mX'*(w_bd.*mZ)) | (mX'*(w_bd.*mZ))' ~ mZ'*(w_dd.*mZ));
+    }
+    return (isdotnan(adFunc) || isdotinf(adFunc)) ? 0 : 1;
+}
+
+fStartingValues(const vcoef, const Y, const X, const Z) {
+    decl in = rows(Y), p = columns(X), ytrans = link1(Y), bols, dols;
+    olsc(ytrans, X, &bols);
+    decl eta1hat = X * bols, muhat = link1inv(eta1hat), resid = ytrans - eta1hat;
+    decl phizero = (muhat .* (1.0 - muhat)) ./ (sumsqrc(resid) ./ ((in - p) * (link1deriv1(muhat) .^ 2.0)));
+    olsc(link2(setbounds(phizero, 0.01, .Inf)), Z, &dols);
+    (vcoef[0]) = (bols | dols);
+}

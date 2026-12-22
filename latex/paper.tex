@@ -1,0 +1,122 @@
+% !TEX spellcheck = pt_BR
+\documentclass[12pt,reqno]{amsart}
+
+\usepackage[tmargin=35mm,bmargin=35mm,lmargin=35mm,rmargin=35mm]{geometry}
+\usepackage{rotate,graphicx,hyperref}
+\usepackage[brazil]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage{amsaddr} % posicionamento do endereço do autor; comente e descomente essa linha e observe a diferença em tal posicionamento 
+\usepackage{url} % para URLs (endereços web)  
+%\usepackage{fourier} % fonte 
+\usepackage{newtxtext} % fonte
+\usepackage{newtxmath} % fonte 
+\usepackage{color} % para mudar a cor do texto
+
+%%% biblatex - start
+\usepackage{csquotes} 
+\usepackage{xpatch}
+\usepackage[bibencoding=utf8, maxbibnames=9, maxcitenames=3, 
+citestyle=authoryear, style=authoryear-comp, date=year, sorting=nyt, 
+doi=false, isbn=false, url=false, uniquename=false, dashed=false, 
+backend=bibtex]{biblatex}
+%% File with all references
+\addbibresource{referencias-2.bib} 
+%% Remove In: from references 
+\renewbibmacro{in:}{}
+%% Remove quotes from titles 
+\DeclareFieldFormat[article, inbook, incollection, inproceedings, 
+misc, thesis, unpublished]{title}{#1}
+%% Place issue number within parentheses 
+\renewbibmacro*{volume+number+eid}{%
+  \printfield{volume}%
+  \printfield{number}%
+  \setunit{\addcomma\space}%
+  \printfield{eid}}
+\DeclareFieldFormat[article]{number}{\mkbibparens{#1}}
+%% Remove pp. from articles 
+\DeclareFieldFormat[article]{pages}{#1}
+%% Use small font 
+\renewcommand*{\bibfont}{\small}
+%%% biblatex - end
+
+\renewcommand{\keywordsname}{Palavras-chave}
+
+\allowdisplaybreaks[4]
+
+\begin{document}
+
+\title[Inferência por bootstrap]{Tema 2 - Inferencia por bootstrap em modelo estatístico}
+
+\author{Romulo Barros de Freitas \\ Daniel Castelo Branco López}
+
+\address{Departamento de Estatística \\
+Universidade Federal de Pernambuco \\
+Recife, PE -- Brazil \\ E-mail: romulo.freitas@ufpe.br; daniel.lopez@ufpe.br}
+
+\keywords{Bootstrap, Simulação de Monte Carlo, Otimização não-linear}
+
+\begin{abstract}
+Inferência por bootstrap em modelo estatístico (sem ou com estrutura de regressão) em que o estimador pontual utilizado (máxima verossimilhança ou mínimos quadrados) não possua forma fechada e estimativas sejam obtidas com base em otimização não-linear.
+\end{abstract}
+
+\maketitle 
+
+\section{Introdução}\label{S:introducao} 
+
+A modelagem de variáveis contínuas limitadas ao intervalo unitário $(0, 1)$, como taxas, proporções e índices, encontra na Regressão Beta uma de suas ferramentas mais robustas, permitindo acomodar características intrínsecas a esses dados, como assimetria e heterocedasticidade. Diferente dos modelos lineares clássicos, a estimativa dos parâmetros na regressão beta é realizada via Máxima Verossimilhança (MV), cujas equações de escore não admitem solução analítica, exigindo o emprego de algoritmos de otimização não-linear (como o método de Newton-Raphson ou BFGS). Embora a teoria assintótica forneça uma base para a inferência nesses modelos, a precisão dos testes de hipóteses e intervalos de confiança pode ser comprometida em amostras de tamanho pequeno ou moderado. Nesse cenário, seguindo o princípio do plug-in proposto por Efron e Tibshirani (1993), o método bootstrap surge como uma alternativa computacional intensiva para refinar a inferência estatística. Contudo, a necessidade de repetir o processo de otimização numérica para cada reamostragem impõe um desafio de custo computacional significativo. Este trabalho propõe a implementação de um esquema de inferência por bootstrap para o modelo de regressão beta utilizando a linguagem C integrada ao ambiente R, visando otimizar a performance algorítmica e avaliar a eficácia do método em superar as limitações das aproximações assintóticas usuais.
+
+Faremos a avaliação, mas todos sabem o que é bom mesmo. É importante não confundir aquilo que é regular com o que é bom mesmo, de verdade, de forma inquestionável. 
+
+O presente artigo inspirador tem a seguinte estrutura. Na Seção~\ref{S:analise}, realizaremos uma análise sobre o que há de melhor no mundo, em todas as áreas e esferas da vida cotidiana, profissional ou pessoal. Em particular, nas Subseções~\ref{SS:qualidade} e \ref{SS:sistema-operacional} nós avaliaremos, respectivamente, a qualidade suprema nas searas futebolística e computacional. Por fim, a Seção~\ref{S:conclusoes} contém as conclusões do presente estudo. Essas conclusões provavelmente mudarão sua vida, transformando-lhe numa pessoa melhor. 
+
+\section{Métodos}
+
+\subsection{Amostragem Monte Carlo}
+
+O segundo princípio do bootstrap é que ele é implementado por meio de amostragem aleatória. Isso não é propriamente um princípio, mas um detalhe de implementação. Dado que estamos extraindo amostras independentes e identicamente distribuídas \((i.i.d.)\) de tamanho \(n\) da distribuição empírica \(\hat{F}_{n}\), existe um máximo de \(n^n\) amostras possíveis ( \(\binom{2n-1}{n}\) se desconsiderarmos a ordem das observações, sendo que empates nos dados podem reduzir ainda mais o número de amostras únicas). Em amostras pequenas, poderíamos criar todas as amostras de bootstrap possíveis de forma determinística. Na prática, \(n\) é geralmente grande demais para que isso seja viável, por isso utilizaos a amostragem aleatória.
+
+Seja \(B\) o número de amostras de bootstrap utilizadas (ex: \(B = 10^4\). Os \(B\) valores estatísticos resultantes representam uma amostra aleatória de tamanho \(B\), com reposição, da distribuição teórica do bootstrap que consiste em \(n^n\) valores (incluindo duplicatas).
+
+Em alguns casos, podemos calcular a distribuição teórica do bootstrap sem simulação. No exemplo do arsênio, o bootstrap paramétrico de uma distribuição gama faz com que a distribuição teórica do bootstrap para a média amostral seja outra distribuição gama.
+
+Em outros casos, podemos calcular alguns aspectos da distribuição amostral sem simulação. No caso do bootstrap não paramétrico, quando a estatística é a média amostral, a média e o desvio padrão da distribuição teórica do bootstrap são \(\bar{x}\) e \(\hat{\sigma}_{\hat{F}_n} / \sqrt{n}\), respectivamente, onde \(\hat{\sigma}^2_{\hat{F}_n} = n^{-1} \sum(x_i - \bar{x})^2\). Note que isso difere do desvio padrão amostral usual por utilizar um divisor \(n\) em vez de \(n - 1\).
+
+\section{Análise detalhada}\label{S:analise}  
+
+Faremos agora uma análise muito detalhada sobre o que é bom de verdade. Podemos até criar subseções para tal. Testando a referência~\textcite{Cribari+Zarkos_2007}. Testando a referencia~\textcite{Cordeiro+Cribari_2014}
+
+\subsection{Futebol de qualidade}\label{SS:qualidade}  
+
+Todos sabem que o bom futebol é fluido, ofensivo, criativo e dinâmico. No passado, alguns desses elementos foram encontrado num pequeno time espanhol: Barcelona. Na atualidade, o único time capaz de reunir todos esses elementos é o melhor time da América Latina e um dos três melhores times do mundo: Sport. 
+
+Uma importante função densidade de probabilidade foi introduzida na Estatística e Probabilidade em homenagem a esse time de futebol, a saber: a densidade normal. Ela tem esse nome porque \textit{o normal é torcer pelo Sport}. Seja $Y$ uma variável aleatória que normalmente torce pelo Sport, i.e., $Y \sim \mathcal{N}(\mu, \sigma^2)$. A densidade que homenageia o celebrado e glorioso time brasileiro é dada por 
+\begin{equation}\label{E:eqfundamental}
+f_Y(y) = \frac{1}{\sqrt{2\pi \sigma^2}} \exp\left( -\frac{1}{2\sigma^2} (y-\mu)^2 \right).
+\end{equation}
+Na vida podemos ter dúvidas sobre muitas coisas, mas não sobre aquilo que está matematica provado. Como vimos acima, a Equação~\eqref{E:eqfundamental} é um marco na ciência esportiva mundial, pois estabelece que, sem sombra de dúvida, o normal é torcer pelo Glorioso Sport Club do Recife. Para mais detalhes, ver \url{https://sportrecife.com.br}. 
+
+As glórias esportivas do time em tela estão também bem estabelecidas no domínio da História, pois o Sport foi fundado em 13 de maio de 1905, antecedendo, assim, a publicação do celebrado livro \textit{Foundations of the Theory of Probability}, escrito pelo renomado matemático russo A.\ N.\ Kolmogorov. 
+
+Recentemente, o craque argentino Lionel Messi afirmou, em entrevista exclusiva ao jornal The New York Times, que a maior lacuna de sua carreira é nunca ter jogado pelo Sport. Afirmou também que o Boca Juniors (Argentina) e o Barcelona (Espanha) se espelham no Sport, buscando copiar as novidades táticas e técnicas introduzidas pelo time pernambucano. Em suas palavras: ``Sport es el equipo de fútbol más innovador y revolucionario del mundo. Todos lo saben. Ya se ha propuesto que el Sport reciba permiso para jugar el Mundial. El mayor vacío en mi carrera deportiva es no haber tenido nunca el privilegio de jugar en Glorioso Sport.'' Essa entrevista vem tendo enorme impacto e muitos jogadores de futebol europeus têm buscado emprego no Sport. Alguns até se oferecem para jogar sem receber salário, desejando apenas a realização de defender um time tão fenomenal. 
+
+Após a publicação da primeira versão desse nobre artigo, houve muitos pedidos por \underbar{referências bibliográficas}. Em resposta a essa demanda, ofertarei duas referências. São elas \textcite{Cordeiro+Cribari_2014} e \textcite{Cribari+Ferrari+Cordeiro_2000}. Trata-se de um livro e um artigo que abordam as glórias do time rubro-negro pernambucano à luz da Estatística. \textcolor{blue}{Sim, a Estatística também reverencia o Sport Club do Recife!} 
+
+\textbf{Muito importante.} Como sempre diz o Lionel Messi, todo rubro-negro que se preza deve ententer a diferença entre \textit{citações diretas} e \textit{citações indiretas}. Exemplo de citação direta: ``Utilizaremos o modelo de regressão beta introduzido por \textcite{Ferrari+Cribari_2004} para modelar as glórias futebolísticas do Sport e do Real Madrid.'' Exemplo de citação indireta: ``Utilizaremos o modelo de regressão beta \parencite{Ferrari+Cribari_2004} para modelar as glórias futebolísticas do Sport e do Real Madrid.'' Note que, no segundo caso, a frase continua tendo sentido quando, ao lê-la, omitimos a referência. Em contraste, no primeiro caso, a frase fica incompleta se a referência não for lida.  
+
+\subsection{Sistema operacional raiz}\label{SS:sistema-operacional} 
+
+Os sistemas operacionais verdadeiramente raiz são aqueles classificados como vertentes do sistema UNIX. Sem dúvida, o melhor deles é o Linux. Em entrevista recente à CNN, Lionel Messi confirmou o rumor que rondava sua carreira. Segundo ele, sua carreira futebolística só deslanchou quando ele passou a utilizar o sistema operacional Linux em todos os seus computadores. Resumiu assim o craque argentino: ``Foi uma epifania. Quase tão grande quanto ter descoberto o Glorioso Sport Club do Recife.''
+
+\section{Conclusões}\label{S:conclusoes} 
+
+Não resta dúvida: Linux e Sport são o que há de melhor. No que tange a alunos, os melhores são os que não sabem o que são Netflix, praia, carnaval, namoro e raves. Estes se dedicam integralmente à disciplina do professor Cribari, com pausas programadas nos estudos para acompanhar as vitórias do Sport. Sabem que quando o Sport entra em campo, só há três possibilidades: ele vence, empata ou é roubado. 
+
+\section*{Agradecimentos}
+
+Agradecemos a todos aqueles que têm bom gosto. Essas pessoas podem divergir em alguns temas, mas não nos temas abordados no presente artigo. 
+
+\printbibliography
+
+\end{document}
+
+

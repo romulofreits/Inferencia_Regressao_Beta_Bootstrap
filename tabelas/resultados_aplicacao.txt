@@ -1,0 +1,35 @@
+===========================================================
+  PARTE 1 — APLICACAO REAL (n = 42)
+  Modelo de Regressao Beta com Dispersao Variavel
+  Autores: Romulo B. Freitas & Daniel C.B. Lopez — UFPE
+===========================================================
+
+Modelo: logit(mu) = b1 + b2*log(x)   |   log(phi) = g1 + g2*log(x)
+Dados : Fator de Simultaneidade (Zerbinatti, 2008)
+B     : 1000 replicas bootstrap
+
+--- Estimativas do modelo irrestrito ---
+Parametro     Estimativa          EP    z stat   p-valor
+------------------------------------------------------------
+beta1           -1.71711     0.09059  -18.9556    0.0000
+beta2           -0.79740     0.08451   -9.4352    0.0000
+gamma1           4.00145     0.32628   12.2638    0.0000
+gamma2           0.54192     0.29571    1.8326    0.0669
+
+Log-verossimilhanca irrestrita:      90.0158
+AIC:    -172.0315
+BIC:    -165.0808
+
+--- Testes para H0: beta2 = 0 ---
+Teste    Estatistica     p-asint      p-boot
+------------------------------------------------
+LR           47.3980      0.0000      0.0010
+Wald         89.0236      0.0000      0.0010
+Score        36.3995      0.0000      0.0010
+
+--- Testes para H0: gamma2 = 0 ---
+Teste    Estatistica     p-asint      p-boot
+------------------------------------------------
+LR            3.2522      0.0713      0.1069
+Wald          3.3585      0.0669      0.1678
+Score         3.2624      0.0709      0.0480
